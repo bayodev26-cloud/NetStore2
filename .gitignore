@@ -1,0 +1,28 @@
+# Python / Flask
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+backend/.env
+backend/.env.*
+!backend/.env.example
+!backend/.env.*.example
+backend/*.sqlite3
+backend/*.db
+backend/instance/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+frontend/.env.local
+frontend/.env.*.local
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
