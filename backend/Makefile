@@ -116,8 +116,8 @@ db-upgrade-poetry: ## Applique les migrations avec Poetry
 db-downgrade: ## Annule la dernière migration (DESTRUCTIF selon la migration)
 	$(UV_RUN) flask --app run.py db downgrade
 
-seed: ## Insère les produits de démonstration
-	$(UV_RUN) flask --app run.py seed
+seed: ## Synchronise le catalogue depuis les API publiques gratuites (SEED_FORCE=1 pour forcer)
+	$(UV_RUN) flask --app run.py seed$(if $(filter 1,$(SEED_FORCE)), --force,)
 
 create-admin: ## Crée/promouvoit un administrateur de façon interactive
 	$(UV_RUN) flask --app run.py create-admin

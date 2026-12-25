@@ -18,31 +18,40 @@ from app.utils.validators import clean_text, normalize_email
 from . import api
 
 
-def _customer_payload(payload):
-    customer = payload.get("customer")
-    if not isinstance(customer, dict):
-        raise ValueError("Les informations du client sont obligatoires.")
-    name = clean_text(customer.get("name"), "nom", 120)
-    email = normalize_email(customer.get("email"))
-    phone = clean_text(customer.get("phone"), "téléphone", 40)
-    address = clean_text(customer.get("address"), "adresse", 255)
-    city = clean_text(customer.get("city"), "ville", 100)
-    postal_code = clean_text(customer.get("postal_code", ""), "code postal", 20, required=False)
-    country = clean_text(customer.get("country", current_app.config["STORE_COUNTRY"]), "pays", 80)
-    note = clean_text(customer.get("note", ""), "note", 500, required=False)
-    return {"name": name, "email": email, "phone": phone, "address": address,
-            "city": city, "postal_code": postal_code, "country": country, "note": note}
+def _customer_from_user(user):
+    payload = {"name": user.name, "email": user.email, "phone": user.phone,
+               "address": user.address, "city": user.city, "country": user.country,
+               "postal_code": "", "note": ""}
+    try:
+        return {
+            "name": clean_text(payload["name"], "nom", 120),
+            "email": normalize_email(payload["email"]),
+            "phone": clean_text(payload["phone"], "téléphone", 40),
+            "address": clean_text(payload["address"], "adresse", 255),
+            "city": clean_text(payload["city"], "ville", 100),
+            "postal_code": "",
+            "country": clean_text(payload["country"], "pays", 80),
+            "note": "",
+        }
+    except ValueError as exc:
+        raise ValueError("Complète tes informations de livraison dans ton compte avant de commander.") from exc
 
 
 @api.post("/orders")
-@jwt_required(optional=True)
+@jwt_required()
 @limiter.limit("5 per minute")
 def create_order():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
         return jsonify(error={"code": "INVALID_JSON", "message": "Corps JSON invalide."}), 400
+
+    user = db.session.get(User, int(get_jwt_identity()))
+    if user is None or not user.is_active:
+        return jsonify(error={"code": "ACCOUNT_UNAVAILABLE", "message": "Compte indisponible."}), 401
+    if user.role == "admin":
+        return jsonify(error={"code": "ADMIN_CANNOT_ORDER", "message": "Un compte administrateur ne peut pas passer commande."}), 403
     try:
-        customer = _customer_payload(payload)
+        customer = _customer_from_user(user)
         quantities = normalize_cart(
             payload.get("items"),
             max_items=current_app.config["ORDER_MAX_ITEMS"],
@@ -51,19 +60,11 @@ def create_order():
     except ValueError as exc:
         return jsonify(error={"code": "VALIDATION_ERROR", "message": str(exc)}), 400
 
-    user_id = None
-    identity = get_jwt_identity()
-    if identity is not None:
-        user = db.session.get(User, int(identity))
-        if user is None or not user.is_active:
-            return jsonify(error={"code": "ACCOUNT_UNAVAILABLE", "message": "Compte indisponible."}), 401
-        user_id = user.id
-
     tracking_token = secrets.token_urlsafe(32)
     order = Order(
         reference=f"NS-{uuid4().hex[:12].upper()}",
         tracking_token_hash=hashlib.sha256(tracking_token.encode()).hexdigest(),
-        customer_user_id=user_id,
+        customer_user_id=user.id,
         customer_name=customer["name"], email=customer["email"], phone=customer["phone"],
         address=customer["address"], city=customer["city"], postal_code=customer["postal_code"],
         country=customer["country"], customer_note=customer["note"],
@@ -87,7 +88,7 @@ def create_order():
         return jsonify(
             data=order_json(order),
             tracking_token=tracking_token,
-            payment={"provider": checkout.provider, "status": checkout.status, "checkout_url": checkout.checkout_url},
+            payment={"provider": checkout.provider, "status": checkout.status, "checkout_url": checkout.checkout_url, "whatsapp_number": checkout.whatsapp_number},
         ), 201
     except OrderValidationError as exc:
         db.session.rollback()

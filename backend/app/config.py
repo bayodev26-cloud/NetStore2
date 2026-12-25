@@ -5,6 +5,7 @@ fournies par l'environnement du processus ou par backend/.env.<APP_ENV>.
 """
 
 import os
+import re
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -50,6 +51,8 @@ class BaseConfig:
     STORE_COUNTRY = os.getenv("STORE_COUNTRY", "Mali")
     SHIPPING_FEE = _decimal_env("SHIPPING_FEE", "0.00")
     PAYMENT_PROVIDER = os.getenv("PAYMENT_PROVIDER", "manual")
+    WHATSAPP_NUMBER = os.getenv("WHATSAPP_NUMBER", "")
+    WHATSAPP_COUNTRY_CODE = re.sub(r"\D", "", os.getenv("WHATSAPP_COUNTRY_CODE", "223"))
     ORDER_MAX_ITEMS = int(os.getenv("ORDER_MAX_ITEMS", "50"))
     ORDER_MAX_QUANTITY = int(os.getenv("ORDER_MAX_QUANTITY", "50"))
 

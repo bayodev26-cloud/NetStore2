@@ -107,6 +107,27 @@ npm run dev
 
 Le frontend utilise `NEXT_PUBLIC_API_URL=http://127.0.0.1:5000/api/v1` par défaut. Pour un autre appareil du réseau local, utiliser l'adresse IP de l'hôte Flask et ajouter cette origine à `FRONTEND_ORIGINS`.
 
+## Authentification
+
+Le frontend gère une session JWT (`/connexion`, `/inscription`, `/compte`) via `AuthProvider` (`frontend/src/components/auth-provider.tsx`), persistée dans `localStorage` et validée au chargement par `GET /api/v1/auth/me`. Le jeton est ajouté automatiquement à tous les appels API.
+
+**Un seul compte par personne, informations saisies une seule fois :**
+- À l'inscription (`/inscription`), le client renseigne nom, e-mail, mot de passe, pays, téléphone, adresse et ville. Un compte déjà connecté ne peut pas créer un second compte (`409`), et un e-mail existant est refusé (`409`).
+- Sur `/commande`, **aucun formulaire client** : la commande utilise automatiquement le profil enregistré (`POST /api/v1/orders` est authentifié et ignore toute donnée client envoyée par le navigateur). Le client peut corriger son profil à tout moment dans `/compte` (`PATCH /api/v1/auth/me`).
+- Un compte **administrateur** ne peut ni voir le formulaire de commande ni passer commande (`403 ADMIN_CANNOT_ORDER`) ; il ne s'authentifie qu'une fois pour accéder à `/admin`.
+
+Le bouton **« Admin »** de l'en-tête et la page `/admin` ne sont affichés que si `user.role === "admin"` ; un compte client redirigé vers `/admin` voit un message d'accès refusé, et l'API vérifie aussi le rôle (`@admin_required`).
+
 ## Paiements et emails
 
-Les paiements externes et l'envoi d'e-mails restent désactivés à ce stade. L'adaptateur `manual` n'encaisse rien. Les intégrations seront ajoutées après validation du socle métier.
+Les paiements externes (PayPal, etc.) et l'envoi d'e-mails restent désactivés à ce stade. L'adaptateur `manual` n'encaisse rien : la commande est créée en `pending_payment` puis validée manuellement par un administrateur.
+
+### Guide du propriétaire (références de commande)
+
+1. Le client reçoit une référence `NS-…` sur la page de confirmation et l'envoie par WhatsApp avec le montant, son nom et sa ville.
+2. Se connecter via `/connexion` avec le compte administrateur créé via `make admin` (`admin@example.com` / `AdminNetstore2026!` en local), puis ouvrir **`/admin`** (le bouton « Admin » apparaît alors dans l'en-tête uniquement pour ce compte).
+3. Rechercher la référence `NS-…` : la fiche affiche le client (téléphone, adresse, pays), les articles, les quantités et le total.
+4. Après réception du paiement sur WhatsApp, cliquer sur **« ✓ Paiement reçu (WhatsApp) »**, puis **« Confirmer la commande »**, **« Passer en préparation »**, **« Marquer expédiée »**, **« Marquer livrée »**. Si le paiement n'arrive pas, utiliser **« Annuler la commande »** (le stock est automatiquement restitué).
+5. L'API équivalente est `GET /api/v1/admin/orders/<référence>` puis `PATCH /api/v1/admin/orders/<référence>` avec `{"payment_status": "paid"}` et/ou `{"status": "confirmed"}`.
+
+La confirmation se fait via **WhatsApp** : renseigner `WHATSAPP_COUNTRY_CODE` (indicatif du pays, ex. `223` pour le Mali) et `WHATSAPP_NUMBER` dans `backend/.env.development`. Un numéro numérique est normalisé en format international (`89099561` → `+22389099561`) ; une valeur non numérique (actuellement `oooooo` en development) est conservée telle quelle. L'API renvoie `payment.status = "awaiting_whatsapp"`, `payment.whatsapp_number` et un `payment.checkout_url` (`https://wa.me/<numéro>?text=...`) contenant la référence et le montant préremplis. La page de confirmation propose le bouton pour ouvrir la conversation, et le numéro est affiché dans le pied de page (`NEXT_PUBLIC_WHATSAPP_NUMBER` côté frontend). Sans numéro configuré, `checkout_url` est `null` et la confirmation reste manuelle.

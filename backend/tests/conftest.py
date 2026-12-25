@@ -41,3 +41,13 @@ def client(app):
 def admin_token(client):
     response = client.post("/api/v1/auth/login", json={"email": "admin@example.com", "password": "adminpassword123"})
     return response.json["data"]["access_token"]
+
+
+@pytest.fixture()
+def customer_token(client):
+    response = client.post("/api/v1/auth/register", json={
+        "name": "Client Test", "email": "client@example.com", "password": "clientpassword123",
+        "phone": "+22370000000", "address": "Rue 1", "city": "Bamako", "country": "Mali",
+    })
+    assert response.status_code == 201
+    return response.json["data"]["access_token"]

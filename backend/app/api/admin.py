@@ -201,6 +201,15 @@ def admin_orders():
     return jsonify(data=[order_json(order, include_customer=True) for order in pagination.items], meta={"page": page, "per_page": per_page, "total": pagination.total, "pages": pagination.pages})
 
 
+@api.get("/admin/orders/<string:reference>")
+@admin_required
+def admin_order(reference):
+    order = db.session.scalar(select(Order).where(Order.reference == reference))
+    if order is None:
+        return jsonify(error={"code": "ORDER_NOT_FOUND", "message": "Commande introuvable."}), 404
+    return jsonify(data=order_json(order, include_customer=True))
+
+
 @api.patch("/admin/orders/<string:reference>")
 @admin_required
 def update_order(reference):

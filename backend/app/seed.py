@@ -1,29 +1,23 @@
-from decimal import Decimal
+"""Initialisation du catalogue à partir des sources publiques gratuites.
 
-from flask import current_app
+Aucun produit, prix ni image n'est codé en dur : `seed_products()` délègue à
+`sync_catalog()` (DummyJSON, Fake Store, PlayStation Store, OpenShelf,
+HomeGadgets.ca, Arkivo + Wikimedia Commons).
+"""
+from __future__ import annotations
 
-from app.extensions import db
-from app.models import Product
+import logging
 
-PRODUCTS = [
-    ("SoundPro X1", "audio", "Écouteurs sans fil compacts avec boîtier de charge.", "79.99", 25, "earbuds.svg"),
-    ("Active Watch 2", "montres", "Montre connectée avec écran AMOLED.", "149.99", 18, "watch.svg"),
-    ("BoomMate", "audio", "Enceinte portable Bluetooth.", "89.99", 14, "speaker.svg"),
-    ("GameMax Pro", "accessoires", "Souris gaming précise avec éclairage RGB.", "39.99", 31, "mouse.svg"),
-    ("Power Bank 20K", "energie", "Batterie externe 20 000 mAh.", "49.99", 22, "powerbank.svg"),
-]
+from app.catalog import CatalogError, sync_catalog
+
+logger = logging.getLogger(__name__)
 
 
-def seed_products():
-    for name, category, description, price, stock, image in PRODUCTS:
-        slug = name.lower().replace(" ", "-")
-        existing = db.session.query(Product.id).filter_by(slug=slug).first()
-        if not existing:
-            db.session.add(
-                Product(
-                    name=name, slug=slug, category=category, description=description,
-                    price=Decimal(price), stock=stock, currency=current_app.config["STORE_CURRENCY"],
-                    image_url=f"/products/{image}",
-                )
-            )
-    db.session.commit()
+def seed_products(force: bool = False) -> bool:
+    """Synchronise le catalogue ; renvoie False si les sources sont injoignables."""
+    try:
+        result = sync_catalog(force=force)
+    except CatalogError as exc:
+        logger.warning("Catalogue non synchronisé : %s", exc)
+        return False
+    return result["status"] != "skipped"

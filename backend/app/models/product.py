@@ -24,6 +24,13 @@ class Product(db.Model):
     badge = db.Column(db.String(40))
     stock = db.Column(db.Integer, nullable=False, default=0)
     is_active = db.Column(db.Boolean, nullable=False, default=True, index=True)
+    # Provenance du catalogue externe (API gratuite, prix d'origine et taux de change).
+    source = db.Column(db.String(40), index=True)
+    source_url = db.Column(db.String(500))
+    source_price = db.Column(db.Numeric(12, 2))
+    source_currency = db.Column(db.String(3))
+    fx_rate = db.Column(db.Numeric(14, 6))
+    search_terms = db.Column(db.Text, nullable=False, default="")
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
 

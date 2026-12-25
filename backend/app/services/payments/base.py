@@ -7,6 +7,7 @@ class CheckoutResult:
     status: str
     checkout_url: str | None = None
     reference: str | None = None
+    whatsapp_number: str | None = None
 
 
 class PaymentGateway:

@@ -26,6 +26,16 @@ def create_app(test_config=None):
     origins = app.config["FRONTEND_ORIGINS"]
     if isinstance(origins, str):
         origins = [value.strip() for value in origins.split(",") if value.strip()]
+    else:
+        origins = list(origins)
+    # En développement, autoriser aussi localhost / 127.0.0.1 et les IP du LAN
+    # afin que la boutique et l'espace admin fonctionnent depuis le téléphone.
+    if app.debug:
+        origins.append(
+            r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d{1,3}\.\d{1,3}|"
+            r"10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})(:\d+)?$"
+        )
+
     CORS(app, resources={r"/api/*": {"origins": origins}}, supports_credentials=False)
     db.init_app(app)
     migrate.init_app(app, db)
@@ -104,12 +114,19 @@ def create_app(test_config=None):
 
 def _register_cli_commands(app):
     @app.cli.command("seed")
-    def seed_command():
-        """Ajoute les produits de démonstration sans écraser les données existantes."""
-        from .seed import seed_products
+    @click.option("--force", is_flag=True, help="Force une nouvelle synchronisation des sources.")
+    def seed_command(force):
+        """Synchronise le catalogue depuis les API publiques gratuites."""
+        from .catalog import CatalogError, sync_catalog
         with app.app_context():
-            seed_products()
-        click.echo("Produits de démonstration ajoutés (les produits existants sont conservés).")
+            try:
+                result = sync_catalog(force=force)
+            except CatalogError as exc:
+                raise click.ClickException(str(exc)) from exc
+        click.echo(
+            f"Catalogue : {result['imported']} produits synchronisés, "
+            f"{result['total_in_db']} au total (statut : {result['status']})."
+        )
 
     @app.cli.command("create-admin")
     @click.option("--email", prompt=True, help="Adresse e-mail de l'administrateur")
